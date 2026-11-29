@@ -18,6 +18,7 @@ type TableSyncRequest struct {
 }
 
 type TableSyncResponse struct {
+	SyncAt     int64            `json:"sync_at"`
 	PrimaryKes []string         `json:"identifiers"`
 	Payload    []map[string]any `json:"payload"`
 }
@@ -129,6 +130,7 @@ func (s *SQLTableUsecase) SyncTable(ctx context.Context, domain string, req Tabl
 	}
 
 	return &TableSyncResponse{
+		SyncAt:     nowMillis,
 		PrimaryKes: primaryKeys,
 		Payload:    rowsToReturn,
 	}, nil

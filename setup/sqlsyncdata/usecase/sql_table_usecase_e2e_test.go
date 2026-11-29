@@ -47,6 +47,7 @@ func TestSQLTableUsecase_SyncTable_ReturnsIncrementalRowsAndPersistsPayload(t *t
 	require.Equal(t, "acme.client", saved.ID)
 	require.Equal(t, "client row", saved.Name)
 	require.Positive(t, saved.SyncAt)
+	require.Equal(t, saved.SyncAt, res.SyncAt)
 }
 
 func TestSQLTableUsecase_GetTablesInfoV2_ReturnsStructuredTableMetadata(t *testing.T) {
