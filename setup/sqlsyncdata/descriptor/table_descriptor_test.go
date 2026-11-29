@@ -213,10 +213,22 @@ func TestTableDescriptor_IsReadyOnly(t *testing.T) {
 			wantReadOnly: true,
 		},
 		{
-			name:         "sync column allows writes",
+			name:         "deleted_at allows writes",
+			descriptor:   TableDescriptor{},
+			columns:      []TableColumn{{ColumnName: "sync_at"}, {ColumnName: "deleted_at"}},
+			wantReadOnly: false,
+		},
+		{
+			name:         "sync_at alone does not allow writes",
 			descriptor:   TableDescriptor{},
 			columns:      []TableColumn{{ColumnName: "sync_at"}},
-			wantReadOnly: false,
+			wantReadOnly: true,
+		},
+		{
+			name:         "full sync is read only",
+			descriptor:   TableDescriptor{FullSync: true},
+			columns:      []TableColumn{{ColumnName: "sync_at"}, {ColumnName: "deleted_at"}},
+			wantReadOnly: true,
 		},
 		{
 			name:         "missing sync column is read only",

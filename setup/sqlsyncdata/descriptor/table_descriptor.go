@@ -97,11 +97,11 @@ func (td TableDescriptor) PrimaryKeyColumns(tableColumns []TableColumn) []string
 }
 
 func (tc TableDescriptor) IsReadyOnly(tableColumns []TableColumn) bool {
-	if tc.ReadOnly {
+	if tc.ReadOnly || tc.FullSync {
 		return true
 	}
 	for _, col := range tableColumns {
-		if col.ColumnName == "sync_at" {
+		if col.ColumnName == "deleted_at" {
 			return false
 		}
 	}
@@ -248,6 +248,9 @@ func (td TableDescriptor) BuildSelectStatement(tableColumns []TableColumn, domai
 }
 
 func (td TableDescriptor) ValidateDownload(columns []TableColumn) error {
+	if td.FullSync && td.WriteOnly {
+		return errs.BadRequestf("la tabla FullSync %s no puede ser write-only", td.PublicName())
+	}
 	if td.FullSync || td.WriteOnly {
 		return nil
 	}

@@ -64,13 +64,14 @@ func TestSQLTableUsecase_GetTablesInfoV2_ReturnsStructuredTableMetadata(t *testi
 	require.Len(t, info, 1)
 	require.Equal(t, "structured_info_items", info[0].TableName)
 	require.Equal(t, []string{"id"}, info[0].PrimaryKeys)
-	require.Equal(t, []string{"sync_at"}, info[0].Indexes)
+	require.Equal(t, []string{"deleted_at", "sync_at"}, info[0].Indexes)
 	require.Equal(t, uint(7), info[0].RetentionDays)
 	require.False(t, info[0].ReadyOnly)
 	require.False(t, info[0].WriteOnly)
 	require.Equal(t, []usecase.TableColumnInfoResponse{
 		{Name: "id", Type: "text", NotNull: true},
 		{Name: "name", Type: "text", NotNull: true},
+		{Name: "deleted_at", Type: "bigint", NotNull: false},
 		{Name: "sync_at", Type: "bigint", NotNull: true},
 	}, info[0].Columns)
 }
@@ -323,6 +324,7 @@ func createSyncItemsTable(t *testing.T, ctx context.Context, storage connection.
 		CREATE TABLE %s (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
+			deleted_at BIGINT,
 			sync_at BIGINT NOT NULL
 		)
 	`, table)).Error

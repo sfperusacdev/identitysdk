@@ -35,6 +35,7 @@ func NewSQLTableUsecase(descriptors TableDescriptors, repository *repos.SQLTable
 }
 
 type TableInfoResponse struct {
+	FullSync      bool   `json:"full_sync"`
 	TableName     string `json:"table_name"`
 	Script        string `json:"script"`
 	StartSync     int64  `json:"start_sync"`
@@ -50,6 +51,7 @@ type TableColumnInfoResponse struct {
 }
 
 type TableInfoV2Response struct {
+	FullSync      bool                      `json:"full_sync"`
 	TableName     string                    `json:"table_name"`
 	Columns       []TableColumnInfoResponse `json:"columns"`
 	PrimaryKeys   []string                  `json:"primary_keys"`
@@ -98,6 +100,7 @@ func (s *SQLTableUsecase) GetTablesStatement(ctx context.Context, tables []strin
 			return nil, err
 		}
 		tablescript = append(tablescript, TableInfoResponse{
+			FullSync:      desc.FullSync,
 			TableName:     desc.PublicName(),
 			Script:        desc.BuildCreateTableStatement(columns),
 			StartSync:     desc.StartSyncAt().UnixMilli(),
@@ -177,6 +180,7 @@ func (s *SQLTableUsecase) GetTablesInfoV2(ctx context.Context, tables []string) 
 		}
 
 		result = append(result, TableInfoV2Response{
+			FullSync:      desc.FullSync,
 			TableName:     desc.PublicName(),
 			Columns:       columnInfo,
 			PrimaryKeys:   primaryKeys,
