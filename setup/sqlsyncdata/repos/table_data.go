@@ -2,6 +2,8 @@ package repos
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/sfperusacdev/identitysdk/setup/sqlsyncdata/descriptor"
 	"github.com/user0608/goones/errs"
@@ -46,23 +48,65 @@ func (r *SQLTableRepository) InsertData(ctx context.Context, tableName string, r
 		conflictColumns[i] = clause.Column{Name: pkColumns[i]}
 	}
 
-	updateColumns := make([]string, 0, len(rows[0]))
-	for key := range rows[0] {
-		updateColumns = append(updateColumns, key)
+	columns, err := r.GetTableColumns(ctx, tableName)
+	if err != nil {
+		return err
 	}
 
 	return r.manager.WithTx(ctx, func(ctx context.Context) error {
-		result := r.manager.Conn(ctx).Clauses(
-			clause.OnConflict{
-				UpdateAll: true,
+		tx := r.manager.Conn(ctx)
+		for start := 0; start < len(rows); {
+			updateColumns := rowColumns(rows[start])
+			partialRequired := false
+			for _, column := range columns {
+				if strings.EqualFold(column.ColumnNotNull, "not null") &&
+					!slices.Contains(updateColumns, column.ColumnName) {
+					partialRequired = true
+				}
+			}
+			if partialRequired {
+				// PostgreSQL checks INSERT constraints before ON CONFLICT.
+				// An existing row may legitimately omit a required column.
+				key := make(map[string]any, len(pkColumns))
+				for _, pk := range pkColumns {
+					key[pk] = rows[start][pk]
+				}
+				result := tx.Table(tableName).Where(key).Updates(rows[start])
+				if result.Error != nil {
+					return errs.Pgf(result.Error)
+				}
+				if result.RowsAffected == 0 {
+					if err := tx.Table(tableName).Create(rows[start]).Error; err != nil {
+						return errs.Pgf(err)
+					}
+				}
+				start++
+				continue
+			}
+			end := start + 1
+			for end < len(rows) && end-start < 100 &&
+				slices.Equal(updateColumns, rowColumns(rows[end])) {
+				end++
+			}
+			// Only equal field sets share an INSERT, avoiding implicit NULLs.
+			result := tx.Clauses(clause.OnConflict{
 				Columns:   conflictColumns,
 				DoUpdates: clause.AssignmentColumns(updateColumns),
-			},
-		).Table(tableName).CreateInBatches(rows, 100)
-		if result.Error != nil {
-			return errs.Pgf(result.Error)
+			}).Table(tableName).CreateInBatches(rows[start:end], 100)
+			if result.Error != nil {
+				return errs.Pgf(result.Error)
+			}
+			start = end
 		}
 		return nil
 	})
+}
 
+func rowColumns(row map[string]any) []string {
+	columns := make([]string, 0, len(row))
+	for name := range row {
+		columns = append(columns, name)
+	}
+	slices.Sort(columns)
+	return columns
 }
