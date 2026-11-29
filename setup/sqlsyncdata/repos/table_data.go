@@ -51,18 +51,18 @@ func (r *SQLTableRepository) InsertData(ctx context.Context, tableName string, r
 		updateColumns = append(updateColumns, key)
 	}
 
-	result := db.Clauses(
-		clause.OnConflict{
-			UpdateAll: true,
-			Columns:   conflictColumns,
-			DoUpdates: clause.AssignmentColumns(updateColumns),
-		},
-	).Table(tableName).CreateInBatches(rows, 100)
-
-	if result.Error != nil {
-		return errs.Pgf(result.Error)
-	}
-
-	return nil
+	return r.manager.WithTx(ctx, func(ctx context.Context) error {
+		result := r.manager.Conn(ctx).Clauses(
+			clause.OnConflict{
+				UpdateAll: true,
+				Columns:   conflictColumns,
+				DoUpdates: clause.AssignmentColumns(updateColumns),
+			},
+		).Table(tableName).CreateInBatches(rows, 100)
+		if result.Error != nil {
+			return errs.Pgf(result.Error)
+		}
+		return nil
+	})
 
 }

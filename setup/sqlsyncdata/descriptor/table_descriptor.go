@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/user0608/goones/errs"
 )
 
 type TableDescriptor struct {
@@ -232,8 +234,9 @@ func (td TableDescriptor) BuildSelectStatement(tableColumns []TableColumn, domai
 	}
 
 	if !td.FullSync {
-		where = append(where, "sync_at > ?")
-		whereArgs = append(whereArgs, syncAt)
+		where = append(where, "sync_at >= ?")
+		// Bounded overlap for transactions that commit after the previous read.
+		whereArgs = append(whereArgs, syncAt-30_000)
 	}
 
 	qry := builder.String()
@@ -242,6 +245,18 @@ func (td TableDescriptor) BuildSelectStatement(tableColumns []TableColumn, domai
 	}
 
 	return qry, whereArgs
+}
+
+func (td TableDescriptor) ValidateDownload(columns []TableColumn) error {
+	if td.FullSync || td.WriteOnly {
+		return nil
+	}
+	for _, column := range columns {
+		if column.ColumnName == "sync_at" {
+			return nil
+		}
+	}
+	return errs.BadRequestf("la tabla incremental %s requiere sync_at", td.PublicName())
 }
 
 func normalizeNames(names []string) []string {

@@ -85,6 +85,9 @@ func (s *SQLTableUsecase) GetTablesStatement(ctx context.Context, tables []strin
 			return nil, err
 		}
 		var isReadyOnly = desc.IsReadyOnly(columns)
+		if err := desc.ValidateDownload(columns); err != nil {
+			return nil, err
+		}
 		if len(desc.PrimaryKeys) > 0 && !isReadyOnly {
 			return nil, errs.BadRequestf(
 				"primary keys configuradas solo se permiten en tablas de solo lectura: %s",
@@ -124,6 +127,9 @@ func (s *SQLTableUsecase) GetTablesInfoV2(ctx context.Context, tables []string) 
 		}
 
 		readOnly := desc.IsReadyOnly(columns)
+		if err := desc.ValidateDownload(columns); err != nil {
+			return nil, err
+		}
 		primaryKeys := desc.PrimaryKeyColumns(columns)
 		if len(desc.PrimaryKeys) > 0 && !readOnly {
 			return nil, errs.BadRequestf(

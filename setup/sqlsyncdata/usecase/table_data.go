@@ -4,10 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/sfperusacdev/identitysdk"
 	"github.com/user0608/goones/errs"
 )
 
@@ -57,7 +58,10 @@ func (s *SQLTableUsecase) composePrimaryKey(tableName string, primaryKeys []stri
 }
 
 func (s *SQLTableUsecase) SyncTable(ctx context.Context, domain string, req TableSyncRequest) (*TableSyncResponse, error) {
-	nowMillis := time.Now().UnixMilli()
+	nowMillis := identitysdk.SyncTimestamp()
+	if req.SyncAt < 0 {
+		return nil, errs.BadRequestf("sync_at no puede ser negativo")
+	}
 
 	desc, err := s.getDescriptor(req.TableName)
 	if err != nil {
@@ -70,6 +74,9 @@ func (s *SQLTableUsecase) SyncTable(ctx context.Context, domain string, req Tabl
 	}
 
 	var isReadyOnly = desc.IsReadyOnly(tableColumns)
+	if err := desc.ValidateDownload(tableColumns); err != nil {
+		return nil, err
+	}
 	if len(desc.PrimaryKeys) > 0 && !isReadyOnly {
 		return nil, errs.BadRequestf(
 			"primary keys configuradas solo se permiten en tablas de solo lectura: %s",
@@ -106,14 +113,62 @@ func (s *SQLTableUsecase) SyncTable(ctx context.Context, domain string, req Tabl
 
 	incomingKeySet := make(map[string]struct{}, len(req.Payload))
 	for i := range req.Payload {
+		for name, value := range req.Payload[i] {
+			found := false
+			for _, column := range tableColumns {
+				if name != column.ColumnName {
+					continue
+				}
+				found = true
+				if value == nil && strings.EqualFold(column.ColumnNotNull, "not null") {
+					return nil, errs.BadRequestf("fila %d: %s no permite null", i, name)
+				}
+				break
+			}
+			if !found {
+				return nil, errs.BadRequestf("fila %d: columna desconocida %s", i, name)
+			}
+		}
+		for _, pk := range primaryKeys {
+			value := req.Payload[i][pk]
+			switch value.(type) {
+			case string, int, int32, int64, float64:
+				if value == "" {
+					return nil, errs.BadRequestf("fila %d: clave %s vacía", i, pk)
+				}
+			default:
+				return nil, errs.BadRequestf("fila %d: clave %s ausente o inválida", i, pk)
+			}
+			for _, column := range tableColumns {
+				if column.ColumnName != pk {
+					continue
+				}
+				switch column.ColumnType {
+				case "smallint", "integer", "bigint":
+					switch number := value.(type) {
+					case int, int32, int64:
+					case float64:
+						if math.IsNaN(number) || math.IsInf(number, 0) || math.Trunc(number) != number {
+							return nil, errs.BadRequestf("fila %d: clave %s debe ser entera", i, pk)
+						}
+					default:
+						return nil, errs.BadRequestf("fila %d: clave %s debe ser entera", i, pk)
+					}
+				case "text", "character varying", "uuid":
+					if _, ok := value.(string); !ok {
+						return nil, errs.BadRequestf("fila %d: clave %s debe ser texto", i, pk)
+					}
+				}
+			}
+		}
+		if err := desc.ValidateScope(req.Payload[i], primaryKeys, domain); err != nil {
+			return nil, errs.BadRequestf("fila %d: %v", i, err)
+		}
 		id := s.composePrimaryKey(req.TableName, primaryKeys, req.Payload[i])
 		incomingKeySet[id] = struct{}{}
 
 		req.Payload[i]["sync_at"] = nowMillis
 
-		if err := desc.ValidateScope(req.Payload[i], primaryKeys, domain); err != nil {
-			return nil, err
-		}
 	}
 
 	if err := s.repository.InsertData(ctx, desc.Table, req.Payload); err != nil {

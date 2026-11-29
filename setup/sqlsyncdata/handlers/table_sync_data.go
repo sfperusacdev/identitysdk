@@ -11,6 +11,7 @@ import (
 	"github.com/sfperusacdev/identitysdk/httpapi"
 	"github.com/sfperusacdev/identitysdk/setup/sqlsyncdata/usecase"
 	"github.com/user0608/goones/answer"
+	"github.com/user0608/goones/errs"
 	"go.uber.org/fx"
 )
 
@@ -41,7 +42,7 @@ func (h *SqlTableSyncDataHandler) HandleRequest(c echo.Context) error {
 
 	var syncRequest usecase.TableSyncRequest
 	if err := binds.JSON(c, &syncRequest); err != nil {
-		return answer.Err(c, err)
+		return answer.Err(c, errs.BadRequestf("petición de sincronización inválida: %v", err))
 	}
 
 	var result *usecase.TableSyncResponse

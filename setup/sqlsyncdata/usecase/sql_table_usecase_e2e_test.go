@@ -17,7 +17,7 @@ func TestSQLTableUsecase_SyncTable_ReturnsIncrementalRowsAndPersistsPayload(t *t
 	storage := testdb.NewPostgresStorage(t, nil)
 	createSyncItemsTable(t, ctx, storage, "sync_items")
 	insertSyncItem(t, ctx, storage, "sync_items", "acme.old", "old row", 10)
-	insertSyncItem(t, ctx, storage, "sync_items", "acme.server", "server row", 200)
+	insertSyncItem(t, ctx, storage, "sync_items", "acme.server", "server row", 30200)
 	insertSyncItem(t, ctx, storage, "sync_items", "other.server", "other domain", 200)
 
 	tableUsecase := newTableUsecase(t, storage, usecase.TableDescriptors{
@@ -26,7 +26,7 @@ func TestSQLTableUsecase_SyncTable_ReturnsIncrementalRowsAndPersistsPayload(t *t
 
 	res, err := tableUsecase.SyncTable(ctx, "acme", usecase.TableSyncRequest{
 		TableName: "sync_items",
-		SyncAt:    100,
+		SyncAt:    30100,
 		Payload: []map[string]any{
 			{"id": "acme.client", "name": "client row"},
 		},

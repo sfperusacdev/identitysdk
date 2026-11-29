@@ -373,8 +373,8 @@ func TestBuildSelectStatement(t *testing.T) {
 				{ColumnName: "name"},
 			},
 			domain:  "acme",
-			syncAt:  10,
-			wantSQL: "SELECT tenant_id, name FROM orders WHERE tenant_id LIKE ? AND sync_at > ?",
+			syncAt:  30010,
+			wantSQL: "SELECT tenant_id, name FROM orders WHERE tenant_id LIKE ? AND sync_at >= ?",
 			wantArgs: []any{
 				"acme.%",
 				int64(10),
@@ -393,8 +393,8 @@ func TestBuildSelectStatement(t *testing.T) {
 				{ColumnName: "name"},
 			},
 			domain:  "corp",
-			syncAt:  5,
-			wantSQL: "SELECT tenant_id, country_id, name FROM orders WHERE tenant_id LIKE ? AND sync_at > ?",
+			syncAt:  30005,
+			wantSQL: "SELECT tenant_id, country_id, name FROM orders WHERE tenant_id LIKE ? AND sync_at >= ?",
 			wantArgs: []any{
 				"corp.%",
 				int64(5),
@@ -412,8 +412,8 @@ func TestBuildSelectStatement(t *testing.T) {
 				{ColumnName: "name"},
 			},
 			domain:  "x",
-			syncAt:  1,
-			wantSQL: "SELECT id, name FROM shared WHERE sync_at > ?",
+			syncAt:  30001,
+			wantSQL: "SELECT id, name FROM shared WHERE sync_at >= ?",
 			wantArgs: []any{
 				int64(1),
 			},
@@ -448,8 +448,8 @@ func TestBuildSelectStatement(t *testing.T) {
 				{ColumnName: "name"},
 			},
 			domain:  "acme",
-			syncAt:  20,
-			wantSQL: "SELECT code, name FROM readonly_items WHERE code LIKE ? AND sync_at > ?",
+			syncAt:  30020,
+			wantSQL: "SELECT code, name FROM readonly_items WHERE code LIKE ? AND sync_at >= ?",
 			wantArgs: []any{
 				"acme.%",
 				int64(20),
