@@ -18,23 +18,24 @@ func NewPermissionMiddlewareBuilder() PermissionMiddlewareBuilder {
 				ctx := c.Request().Context()
 				_, sucursal := identitysdk.Empresa_Sucursal(ctx)
 
-				if identitysdk.HasPermission(ctx, "admin", sucursal) {
-					return next(c)
-				}
+				adminSucursal := identitysdk.HasPermission(ctx, "admin", sucursal)
+				adminGlobal := identitysdk.HasPermission(ctx, "admin", "*")
 
 				var missingPermissions []string
 				for _, permission := range permissions {
-					const globalPrefix = "g:"
-					isGlobal := strings.HasPrefix(permission, globalPrefix)
-					if isGlobal {
-						permission = strings.TrimPrefix(permission, globalPrefix)
-						if !identitysdk.HasPerm(ctx, permission) {
-							missingPermissions = append(missingPermissions, permission)
-						}
-					} else {
-						if !identitysdk.HasPermission(ctx, permission, sucursal) {
-							missingPermissions = append(missingPermissions, permission)
-						}
+					var allowed bool
+					switch {
+					case strings.HasPrefix(permission, "*:"):
+						id := strings.TrimPrefix(permission, "*:")
+						allowed = adminGlobal || identitysdk.HasPermission(ctx, id, "*")
+					case strings.HasPrefix(permission, "g:"):
+						permission = strings.TrimPrefix(permission, "g:")
+						allowed = adminSucursal || identitysdk.HasPerm(ctx, permission)
+					default:
+						allowed = adminSucursal || identitysdk.HasPermission(ctx, permission, sucursal)
+					}
+					if !allowed {
+						missingPermissions = append(missingPermissions, permission)
 					}
 				}
 

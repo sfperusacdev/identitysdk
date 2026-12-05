@@ -17,6 +17,7 @@ func TestNewPermissionMiddlewareBuilder(t *testing.T) {
 	tests := []struct {
 		name        string
 		permissions []entities.Permission
+		required    []string
 		wantAllowed bool
 	}{
 		{name: "no permissions"},
@@ -26,6 +27,14 @@ func TestNewPermissionMiddlewareBuilder(t *testing.T) {
 		{name: "wildcard for another permission", permissions: []entities.Permission{{ID: "write", CompanyBrances: []string{"*"}}}},
 		{name: "admin all branches", permissions: []entities.Permission{{ID: "admin", CompanyBrances: []string{"*"}}}, wantAllowed: true},
 		{name: "admin different branch", permissions: []entities.Permission{{ID: "admin", CompanyBrances: []string{"01"}}}},
+		{name: "g accepts another branch", required: []string{"g:read"}, permissions: []entities.Permission{{ID: "read", CompanyBrances: []string{"01"}}}, wantAllowed: true},
+		{name: "star rejects enumerated branches", required: []string{"*:read"}, permissions: []entities.Permission{{ID: "read", CompanyBrances: []string{"01", "02"}}}},
+		{name: "star accepts explicit wildcard", required: []string{"*:read"}, permissions: []entities.Permission{{ID: "read", CompanyBrances: []string{"*"}}}, wantAllowed: true},
+		{name: "g accepts local admin", required: []string{"g:read"}, permissions: []entities.Permission{{ID: "admin", CompanyBrances: []string{"02"}}}, wantAllowed: true},
+		{name: "g rejects admin from another branch", required: []string{"g:read"}, permissions: []entities.Permission{{ID: "admin", CompanyBrances: []string{"01"}}}},
+		{name: "mixed rules reject local admin alone", required: []string{"g:read", "*:write"}, permissions: []entities.Permission{{ID: "admin", CompanyBrances: []string{"02"}}}},
+		{name: "mixed rules accept local admin with explicit wildcard", required: []string{"g:read", "*:write"}, permissions: []entities.Permission{{ID: "admin", CompanyBrances: []string{"02"}}, {ID: "write", CompanyBrances: []string{"*"}}}, wantAllowed: true},
+		{name: "mixed rules accept global admin", required: []string{"g:read", "*:write"}, permissions: []entities.Permission{{ID: "admin", CompanyBrances: []string{"*"}}}, wantAllowed: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -37,7 +46,11 @@ func TestNewPermissionMiddlewareBuilder(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			c := e.NewContext(req.WithContext(ctx), recorder)
 			called := false
-			handler := permissions.NewPermissionMiddlewareBuilder()([]string{"read"})(func(c echo.Context) error {
+			required := tt.required
+			if required == nil {
+				required = []string{"read"}
+			}
+			handler := permissions.NewPermissionMiddlewareBuilder()(required)(func(c echo.Context) error {
 				called = true
 				return c.NoContent(http.StatusNoContent)
 			})
