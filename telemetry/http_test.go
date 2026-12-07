@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 	"github.com/sfperusacdev/identitysdk/telemetry"
 	"github.com/sfperusacdev/identitysdk/xreq"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
@@ -58,7 +59,7 @@ func TestTelemetryServiceHTTPAndDatabase(t *testing.T) {
 	t.Cleanup(backendServer.Close)
 	frontend := echo.New()
 	frontend.IPExtractor = echo.ExtractIPDirect()
-	frontend.Use(r.HTTPMiddleware(), telemetry.AccessLogger)
+	frontend.Use(r.HTTPMiddleware(), telemetry.AccessLogger, middleware.CORS())
 	frontend.GET("/api/:code", func(c echo.Context) error {
 		err := xreq.MakeRequest(c.Request().Context(), backendServer.URL, "/workers/123",
 			xreq.WithAuthorization("AUTH-SECRET"), xreq.WithQueryParam("token", "URL-SECRET"))
@@ -68,6 +69,14 @@ func TestTelemetryServiceHTTPAndDatabase(t *testing.T) {
 		return c.NoContent(204)
 	})
 	ctx, parent := r.TracerProvider().Tracer("test").Start(t.Context(), "upstream")
+	preflight := httptest.NewRequest(http.MethodOptions, "/api/123", nil)
+	preflight.Header.Set("Origin", "https://web.example")
+	preflight.Header.Set("Access-Control-Request-Method", http.MethodGet)
+	preflightResponse := httptest.NewRecorder()
+	frontend.ServeHTTP(preflightResponse, preflight)
+	if preflightResponse.Code != http.StatusNoContent || preflightResponse.Header().Get("Access-Control-Allow-Origin") == "" {
+		t.Fatal("OPTIONS did not receive a CORS response")
+	}
 	req := httptest.NewRequest(http.MethodGet, "/api/123", nil).WithContext(ctx)
 	req.Header.Set("X-Forwarded-For", "203.0.113.99")
 	response := httptest.NewRecorder()
@@ -124,6 +133,9 @@ func TestTelemetryServiceHTTPAndDatabase(t *testing.T) {
 	for _, log := range col.logs {
 		if log.Body.GetStringValue() == "HTTP request" {
 			for _, attr := range log.Attributes {
+				if attr.Key == "method" && attr.Value.GetStringValue() == http.MethodOptions {
+					t.Error("unexpected HTTP access log for OPTIONS")
+				}
 				if attr.Key == "client_address" && attr.Value.GetStringValue() == "192.0.2.1" {
 					loggedClientAddress = true
 				}

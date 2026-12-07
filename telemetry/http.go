@@ -25,11 +25,14 @@ func DoHTTP(req *http.Request) (*http.Response, error) {
 
 func (s *TelemetryService) HTTPMiddleware() echo.MiddlewareFunc {
 	return echootel.NewMiddlewareWithConfig(echootel.Config{
+		Skipper:        skipHTTPOptions,
 		TracerProvider: s.tracerProvider,
 		MeterProvider:  noopMeterProvider,
 		Propagators:    s.propagator,
 	})
 }
+
+func skipHTTPOptions(c echo.Context) bool { return c.Request().Method == http.MethodOptions }
 
 func (s *TelemetryService) httpClient(client *http.Client) *http.Client {
 	copy := *client
@@ -43,6 +46,9 @@ func (s *TelemetryService) httpClient(client *http.Client) *http.Client {
 
 func AccessLogger(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
+		if skipHTTPOptions(c) {
+			return next(c)
+		}
 		start := time.Now()
 		err := next(c)
 		if err != nil {

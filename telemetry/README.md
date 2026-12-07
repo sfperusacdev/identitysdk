@@ -175,6 +175,9 @@ storage, spans de negocio y despliegue del Collector quedan fuera de esta etapa.
 
 ## Seguridad y operación
 
+Las peticiones HTTP `OPTIONS` entrantes (incluidos los preflights CORS) no generan
+spans de servidor ni logs de acceso del SDK. La petición posterior se registra normalmente.
+
 No se capturan cuerpos ni headers de autenticación. El exportador de trazas
 elimina query strings/credenciales de URLs, mensajes de excepciones y
 descripciones de error potencialmente sensibles. En spans GORM, el SQL se envía

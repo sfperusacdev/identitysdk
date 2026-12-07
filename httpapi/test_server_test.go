@@ -23,6 +23,44 @@ func TestNewEchoServerUsesDirectClientIP(t *testing.T) {
 	}
 }
 
+func TestProtectedRouteCORS(t *testing.T) {
+	route := &DefaultHandler{Method: http.MethodPut, Path: "/productos", Handler: func(c echo.Context) error {
+		t.Fatal("la solicitud sin JWT no debe llegar al handler")
+		return nil
+	}}
+	authCalls := 0
+	jwt := func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			authCalls++
+			return c.NoContent(http.StatusUnauthorized)
+		}
+	}
+	e := newEchoServer([]Route{route}, jwt, nil, nil, nil, nil, nil)
+	preflight := func(origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodOptions, route.Path, nil)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", http.MethodPut)
+		req.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := preflight("https://admin.example")
+	require.Equal(t, http.StatusNoContent, rec.Code)
+	require.Equal(t, "*", rec.Header().Get("Access-Control-Allow-Origin"))
+	require.Contains(t, rec.Header().Get("Access-Control-Allow-Methods"), http.MethodPut)
+	require.Equal(t, "authorization,content-type", rec.Header().Get("Access-Control-Allow-Headers"))
+	require.Equal(t, "600", rec.Header().Get("Access-Control-Max-Age"))
+	require.Zero(t, authCalls)
+
+	req := httptest.NewRequest(http.MethodPut, route.Path, nil)
+	req.Header.Set("Origin", "https://admin.example")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+	require.Equal(t, 1, authCalls)
+}
+
 func TestNewTestContext(t *testing.T) {
 	type contextKey struct{}
 	parent := context.WithValue(context.Background(), contextKey{}, "parent-value")

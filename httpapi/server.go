@@ -63,6 +63,9 @@ func newEchoServer(
 			return err
 		},
 	}))
+	cors := middleware.DefaultCORSConfig
+	cors.MaxAge = 600 // Cache successful browser preflights for ten minutes.
+	e.Use(middleware.CORSWithConfig(cors))
 
 	for _, route := range listRoutes {
 		middlewares := buildMiddlewares(
@@ -168,7 +171,6 @@ func StartWebServer(lc fx.Lifecycle, e *echo.Echo, address ServeURLString) {
 	lc.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			go func() {
-				e.Use(middleware.CORS())
 				if err := e.Start(string(address)); err != nil && err != http.ErrServerClosed {
 					slog.Error("HTTP server error", "error", err)
 				}
