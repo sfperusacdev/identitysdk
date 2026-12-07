@@ -23,10 +23,21 @@ func TestRead(t *testing.T) {
 			}
 		}},
 		{name: "minimal enabled", yaml: "telemetry:\n  enabled: true\n  otlp:\n    endpoint: http://localhost:4318", check: func(t *testing.T, c Config) {
-			if !c.Enabled || !c.Traces.Enabled || !c.Logs.ExportOTLP {
+			if !c.Enabled || !c.Traces.Enabled || !c.Logs.ExportOTLP || !c.Database.IncludeQuery || c.Database.MaxQueryLength != 4096 {
 				t.Fatalf("missing enabled defaults: %+v", c)
 			}
 		}},
+		{name: "SQL disabled", yaml: "telemetry:\n  enabled: true\n  otlp:\n    endpoint: http://localhost:4318\n  database:\n    include_query: false\n    max_query_length: 0", check: func(t *testing.T, c Config) {
+			if c.Database.IncludeQuery || c.Database.MaxQueryLength != 0 {
+				t.Fatal("SQL options not respected")
+			}
+		}},
+		{name: "SQL length override", yaml: "telemetry:\n  enabled: true\n  otlp:\n    endpoint: http://localhost:4318\n  database:\n    max_query_length: 8192", check: func(t *testing.T, c Config) {
+			if c.Database.MaxQueryLength != 8192 {
+				t.Fatal("SQL length override ignored")
+			}
+		}},
+		{name: "SQL length must be positive", yaml: "telemetry:\n  enabled: true\n  otlp:\n    endpoint: http://localhost:4318\n  database:\n    max_query_length: 0", wantErr: true},
 		{name: "headers", yaml: "telemetry:\n  enabled: true\n  otlp:\n    endpoint: https://collector/api/default\n    headers:\n      Authorization: '${OPENOBSERVE_AUTH_HEADER}'\n      stream-name: default", check: func(t *testing.T, c Config) {
 			if c.OTLP.Headers["authorization"] != "${OPENOBSERVE_AUTH_HEADER}" || c.OTLP.Headers["stream-name"] != "default" {
 				t.Fatalf("headers were not decoded")

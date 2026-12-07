@@ -58,6 +58,8 @@ OpenTelemetry agrega un destino, nunca reemplaza la consola.
 | `otlp.headers` | ninguno | Headers comunes para logs y trazas; acepta valores literales o referencias `${VARIABLE}`. Si se configura, `stream-name` es opcional. |
 | `traces.enabled` | `true` | Aplicado cuando el interruptor general está activo. |
 | `traces.sample_ratio` | `0.1` | De 0 a 1; respeta el muestreo del padre. `0` explícito se conserva. |
+| `database.include_query` | `true` | Envía el SQL GORM sin expandir parámetros; desactivar si no se permite recopilar SQL. |
+| `database.max_query_length` | `4096` | Límite de caracteres Unicode del SQL exportado; añade `db.query.truncated=true` si se corta. |
 | `logs.level` | `info` | `debug`, `info`, `warn`, `error`. |
 | `logs.format` | `json` | `json` o `text` para stdout. |
 | `logs.export_otlp` | `true` | Solo controla exportación de logs, no stdout. |
@@ -155,7 +157,7 @@ No se usan para autenticación ni autorización.
   `http.DefaultClient` ni su transporte.
 - Servidor y cliente gRPC del SDK, unary y streaming, conservando autenticación.
 - GORM de la conexión devuelta al arrancar por `StorageManager`, incluyendo
-  proveedores personalizados: spans de operaciones, duración y estado de error.
+  proveedores personalizados: spans de operaciones, duración, SQL limitado y estado de error.
 - Propagación W3C `traceparent`/`tracestate`; no se propaga baggage del usuario.
 - `CloneContext` y `FireAndForget` conservan la identidad inmutable de la traza,
   sin conservar cancelación, deadline, el span vivo ni valores arbitrarios.
@@ -174,10 +176,16 @@ storage, spans de negocio y despliegue del Collector quedan fuera de esta etapa.
 ## Seguridad y operación
 
 No se capturan cuerpos ni headers de autenticación. El exportador de trazas
-elimina query strings/credenciales de URLs, SQL completo, mensajes de excepciones
-y descripciones de error potencialmente sensibles. Conserva estado de error,
-tipo de excepción, operación y tiempos. **Esto no sanea mensajes de logs escritos
-por la aplicación:** nunca registrar JWT, claves, contraseñas ni datos personales.
+elimina query strings/credenciales de URLs, mensajes de excepciones y
+descripciones de error potencialmente sensibles. En spans GORM, el SQL se envía
+por defecto sin expandir variables y limitado a 4096 caracteres; se puede
+desactivar con `database.include_query: false`. **El límite no oculta datos
+sensibles escritos directamente en SQL raw**: revisar esas consultas y restringir
+acceso/retención en el backend antes de activar esta versión en producción.
+El acceso HTTP registra `client_address` desde la conexión directa, sin confiar
+en `X-Forwarded-For`; si hay un proxy, se verá su IP hasta configurar uno de
+confianza. Las IP pueden ser datos personales. **Esto no sanea mensajes de logs
+escritos por la aplicación:** nunca registrar JWT, claves ni contraseñas.
 
 La inicialización no espera a que el Collector esté disponible. La exportación
 es asíncrona, con colas acotadas y timeouts: una caída del Collector no bloquea

@@ -44,6 +44,9 @@ func newEchoServer(
 ) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
+	// Do not trust caller-controlled X-Forwarded-For when recording client.address.
+	// Behind a proxy, this reports the immediate peer until trusted proxies are configured.
+	e.IPExtractor = echo.ExtractIPDirect()
 
 	// Middleware global
 	if telemetryService := telemetry.Current(); telemetryService.Enabled() {

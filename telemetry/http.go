@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -53,13 +54,18 @@ func AccessLogger(next echo.HandlerFunc) echo.HandlerFunc {
 				route = "unmatched"
 			}
 			ctx := c.Request().Context()
+			clientAddress, _, err := net.SplitHostPort(c.Request().RemoteAddr)
+			if err != nil {
+				clientAddress = ""
+			}
 			level := slog.LevelInfo
 			if c.Response().Status >= 500 {
 				level = slog.LevelError
 			}
 			slog.Log(ctx, level, "HTTP request", "method", c.Request().Method,
 				"route", route, "status", c.Response().Status,
-				"duration", time.Since(start), "response_bytes", c.Response().Size)
+				"duration", time.Since(start), "response_bytes", c.Response().Size,
+				"client_address", clientAddress)
 		}
 		// c.Error already handled the response.
 		return nil

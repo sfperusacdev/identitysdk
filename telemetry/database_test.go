@@ -20,3 +20,17 @@ func TestSQLOperation(t *testing.T) {
 		})
 	}
 }
+
+func TestQueryFormatter(t *testing.T) {
+	t.Parallel()
+	c := DefaultConfig()
+	s := &TelemetryService{config: c}
+	query := "SELECT * FROM workers WHERE code = $1"
+	if got := s.queryFormatter()(query); got != query {
+		t.Fatalf("query formatter removed SQL when enabled: %q", got)
+	}
+	s.config.Database.IncludeQuery = false
+	if got := s.queryFormatter()(query); got != "SELECT" {
+		t.Fatalf("query formatter exposed SQL when disabled: %q", got)
+	}
+}

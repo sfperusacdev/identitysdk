@@ -23,6 +23,10 @@ type Config struct {
 		Enabled     bool    `mapstructure:"enabled"`
 		SampleRatio float64 `mapstructure:"sample_ratio"`
 	} `mapstructure:"traces"`
+	Database struct {
+		IncludeQuery   bool `mapstructure:"include_query"`
+		MaxQueryLength int  `mapstructure:"max_query_length"`
+	} `mapstructure:"database"`
 	Logs struct {
 		Level      string `mapstructure:"level"`
 		Format     string `mapstructure:"format"`
@@ -35,6 +39,8 @@ func DefaultConfig() Config {
 	c.OTLP.Protocol = "http/protobuf"
 	c.Traces.Enabled = true
 	c.Traces.SampleRatio = 0.1
+	c.Database.IncludeQuery = true
+	c.Database.MaxQueryLength = 4096
 	c.Logs.Level = "info"
 	c.Logs.Format = "json"
 	c.Logs.ExportOTLP = true
@@ -131,6 +137,9 @@ func (c Config) Validate() error {
 	}
 	if math.IsNaN(c.Traces.SampleRatio) || math.IsInf(c.Traces.SampleRatio, 0) || c.Traces.SampleRatio < 0 || c.Traces.SampleRatio > 1 {
 		return fmt.Errorf("telemetry.traces.sample_ratio must be between 0 and 1")
+	}
+	if c.Traces.Enabled && c.Database.IncludeQuery && c.Database.MaxQueryLength <= 0 {
+		return fmt.Errorf("telemetry.database.max_query_length must be positive when including queries")
 	}
 	switch c.Logs.Level {
 	case "debug", "info", "warn", "error":

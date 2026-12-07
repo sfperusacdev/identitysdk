@@ -47,7 +47,7 @@ func newTracerProvider(ctx context.Context, c Config, res *resource.Resource) (*
 	return sdktrace.NewTracerProvider(
 		sdktrace.WithResource(res),
 		sdktrace.WithSampler(sdktrace.ParentBased(sdktrace.TraceIDRatioBased(c.Traces.SampleRatio))),
-		sdktrace.WithBatcher(safeSpanExporter{exporter},
+		sdktrace.WithBatcher(safeSpanExporter{SpanExporter: exporter, maxQueryChars: queryLimit(c)},
 			sdktrace.WithMaxQueueSize(2048), sdktrace.WithExportTimeout(5*time.Second)),
 	), nil
 }
@@ -106,12 +106,22 @@ func newOTLPLogExporter(ctx context.Context, c Config) (sdklog.Exporter, error) 
 }
 
 // SQL, errors and URLs can contain credentials; sanitize them before export.
-type safeSpanExporter struct{ sdktrace.SpanExporter }
+func queryLimit(c Config) int {
+	if c.Database.IncludeQuery {
+		return c.Database.MaxQueryLength
+	}
+	return 0
+}
+
+type safeSpanExporter struct {
+	sdktrace.SpanExporter
+	maxQueryChars int
+}
 
 func (e safeSpanExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
 	safe := make([]sdktrace.ReadOnlySpan, len(spans))
 	for i, span := range spans {
-		safe[i] = safeSpan{ReadOnlySpan: span}
+		safe[i] = safeSpan{ReadOnlySpan: span, maxQueryChars: e.maxQueryChars}
 	}
 	if err := e.SpanExporter.ExportSpans(ctx, safe); err != nil {
 		return &signalExportError{signal: "traces", err: err}
@@ -137,17 +147,24 @@ func (e *signalExportError) Error() string { return e.signal + " export failed: 
 
 func (e *signalExportError) Unwrap() error { return e.err }
 
-type safeSpan struct{ sdktrace.ReadOnlySpan }
+type safeSpan struct {
+	sdktrace.ReadOnlySpan
+	maxQueryChars int
+}
 
 func (s safeSpan) Attributes() []attribute.KeyValue {
-	return safeAttributes(s.ReadOnlySpan.Attributes())
+	maxQueryChars := 0
+	if s.InstrumentationScope().Name == "gorm.io/plugin/opentelemetry" {
+		maxQueryChars = s.maxQueryChars
+	}
+	return safeAttributes(s.ReadOnlySpan.Attributes(), maxQueryChars)
 }
 
 func (s safeSpan) Events() []sdktrace.Event {
 	events := s.ReadOnlySpan.Events()
 	safe := make([]sdktrace.Event, len(events))
 	for i, event := range events {
-		event.Attributes = safeAttributes(event.Attributes)
+		event.Attributes = safeAttributes(event.Attributes, 0)
 		safe[i] = event
 	}
 	return safe
@@ -159,12 +176,21 @@ func (s safeSpan) Status() sdktrace.Status {
 	return status
 }
 
-func safeAttributes(attrs []attribute.KeyValue) []attribute.KeyValue {
+func safeAttributes(attrs []attribute.KeyValue, maxQueryChars int) []attribute.KeyValue {
 	safe := make([]attribute.KeyValue, 0, len(attrs))
 	for _, attr := range attrs {
 		switch string(attr.Key) {
-		case "url.query", "db.statement", "db.query.text", "db.connection_string", "exception.message", "exception.stacktrace", "echo.error", "error.message":
+		case "url.query", "db.statement", "db.connection_string", "exception.message", "exception.stacktrace", "echo.error", "error.message":
 			continue
+		case "db.query.text":
+			if maxQueryChars <= 0 {
+				continue
+			}
+			query := []rune(attr.Value.AsString())
+			if len(query) > maxQueryChars {
+				attr = attribute.String("db.query.text", string(query[:maxQueryChars]))
+				safe = append(safe, attribute.Bool("db.query.truncated", true))
+			}
 		case "url.full", "http.url":
 			u, err := url.Parse(attr.Value.AsString())
 			if err != nil {

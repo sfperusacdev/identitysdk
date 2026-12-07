@@ -10,6 +10,9 @@ telemetry:
   # traces:
   #   enabled: true
   #   sample_ratio: 0.1
+  # database:
+  #   include_query: true # SQL con placeholders, sin valores de parámetros.
+  #   max_query_length: 4096 # Caracteres Unicode por span.
   # logs:
   #   level: info
   #   format: json

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/labstack/echo/v4"
@@ -11,6 +12,16 @@ import (
 	"github.com/sfperusacdev/identitysdk/entities"
 	"github.com/stretchr/testify/require"
 )
+
+func TestNewEchoServerUsesDirectClientIP(t *testing.T) {
+	e := newEchoServer(nil, nil, nil, nil, nil, nil, nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("X-Forwarded-For", "203.0.113.99")
+	c := e.NewContext(req, httptest.NewRecorder())
+	if got := c.RealIP(); got != "192.0.2.1" {
+		t.Fatalf("client IP = %q, want the direct peer", got)
+	}
+}
 
 func TestNewTestContext(t *testing.T) {
 	type contextKey struct{}
