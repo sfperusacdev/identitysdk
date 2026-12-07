@@ -7,6 +7,7 @@ import (
 	"github.com/sfperusacdev/identitysdk/sark_services/global/templates"
 	bridgeidentity "github.com/sfperusacdev/identitysdk/sark_services/identity"
 	"github.com/sfperusacdev/identitysdk/sark_services/storage"
+	"github.com/sfperusacdev/identitysdk/sark_services/tareo"
 	"github.com/sfperusacdev/identitysdk/sark_services/variables"
 	"go.uber.org/fx"
 )
@@ -23,6 +24,7 @@ var Module = fx.Module("identitysdk/sark_services",
 		templates.NewTemplatesService,
 		global.NewGlobalService,
 		contratos.NewContratosService,
+		tareo.NewTareoService,
 		NewSarkBridgeService,
 	),
 )

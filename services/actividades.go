@@ -6,24 +6,17 @@ import (
 	"net/url"
 
 	"github.com/sfperusacdev/identitysdk"
+	"github.com/sfperusacdev/identitysdk/sark_services/tareo"
 	"github.com/sfperusacdev/identitysdk/xreq"
 )
 
-type TareoLaborDto struct {
-	Codigo            string `json:"codigo"`
-	Descripcion       string `json:"descripcion"`
-	ActividadCodigo   string `json:"actividad_codigo"`
-	ReferenciaExterna string `json:"referencia_externa"`
-}
+// Deprecated: use tareo.Labor instead.
+type TareoLaborDto = tareo.Labor
 
-type TareoActividadDto struct {
-	Codigo            string          `json:"codigo"`
-	Descripcion       string          `json:"descripcion"`
-	ReferenciaExterna string          `json:"referencia_externa"`
-	EsRendimiento     bool            `json:"es_rendimiento"`
-	Labores           []TareoLaborDto `json:"labores"`
-}
+// Deprecated: use tareo.Actividad instead.
+type TareoActividadDto = tareo.Actividad
 
+// Deprecated: use bridge.Tareo.GetActividades instead.
 func (s *ExternalBridgeService) GetActividades(ctx context.Context, sucursal string) ([]TareoActividadDto, error) {
 	company, token := s.readCompanyAndToken(ctx)
 

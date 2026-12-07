@@ -23,6 +23,7 @@ type TareoConsumidorDto struct {
 	Hierarchy         []string                `json:"hierarchy"`
 }
 
+// Deprecated: use bridge.Global.Consumidores with the sucursal in the context instead.
 func (s *ExternalBridgeService) GetConsumidores(ctx context.Context, sucursal string) ([]TareoConsumidorDto, error) {
 	company, token := s.readCompanyAndToken(ctx)
 

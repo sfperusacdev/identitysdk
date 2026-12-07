@@ -95,7 +95,8 @@ type Consumidor struct {
 }
 
 func (s *GlobalService) Consumidores(ctx context.Context) ([]Consumidor, error) {
-	apiurl, err := s.env.GetGeneralServiceURL(ctx, s.env.Empresa(ctx))
+	empresa, sucursal := s.env.Empresa_Sucursal(ctx)
+	apiurl, err := s.env.GetGeneralServiceURL(ctx, empresa)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +107,7 @@ func (s *GlobalService) Consumidores(ctx context.Context) ([]Consumidor, error) 
 
 	if err := xreq.MakeRequest(ctx, apiurl,
 		"/api/v1/consumidores",
-		xreq.WithQueryParam("sucursal", s.env.Sucursal(ctx)),
+		xreq.WithQueryParam("sucursal", sucursal),
 		xreq.WithUnmarshalResponseInto(&apiResponse),
 		xreq.WithAuthorization(s.env.SessionToken(ctx)),
 	); err != nil {
