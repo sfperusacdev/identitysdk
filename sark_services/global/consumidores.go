@@ -94,6 +94,24 @@ type Consumidor struct {
 	Hierarchy         []string        `json:"hierarchy"`
 }
 
+func (s *GlobalService) ConsumidoresPorEmpresa(ctx context.Context, empresa string) ([]Consumidor, error) {
+	baseURL, err := s.env.GetGeneralServiceURL(ctx, empresa)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Data []Consumidor `json:"data"`
+	}
+	if err := xreq.MakeRequest(ctx, baseURL, "/v1/integracion/consumidores",
+		xreq.WithAccessToken(s.env.AccessToken()),
+		xreq.WithQueryParam("empresa", empresa),
+		xreq.WithUnmarshalResponseInto(&response),
+	); err != nil {
+		return nil, err
+	}
+	return response.Data, nil
+}
+
 func (s *GlobalService) Consumidores(ctx context.Context) ([]Consumidor, error) {
 	empresa, sucursal := s.env.Empresa_Sucursal(ctx)
 	apiurl, err := s.env.GetGeneralServiceURL(ctx, empresa)

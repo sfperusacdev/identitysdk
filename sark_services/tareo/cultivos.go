@@ -1,6 +1,10 @@
 package tareo
 
-import "context"
+import (
+	"context"
+
+	"github.com/sfperusacdev/identitysdk/xreq"
+)
 
 type Variedad struct {
 	Codigo            string `json:"codigo"`
@@ -16,6 +20,21 @@ type Cultivo struct {
 	Variedades        []Variedad `json:"variedades"`
 }
 
-func (s *TareoService) GetCultivos(ctx context.Context, sucursal string) ([]Cultivo, error) {
-	return list[Cultivo](ctx, s, sucursal, "/v1/cultivos")
+func (s *TareoService) GetCultivos(ctx context.Context, empresa, sucursal string) ([]Cultivo, error) {
+	baseURL, err := s.env.GetTareoServiceURL(ctx, empresa)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Data []Cultivo `json:"data"`
+	}
+	if err := xreq.MakeRequest(ctx, baseURL, "/v1/integracion/cultivos",
+		xreq.WithAccessToken(s.env.AccessToken()),
+		xreq.WithQueryParam("empresa", empresa),
+		xreq.WithQueryParam("sucursal", sucursal),
+		xreq.WithUnmarshalResponseInto(&response),
+	); err != nil {
+		return nil, err
+	}
+	return response.Data, nil
 }

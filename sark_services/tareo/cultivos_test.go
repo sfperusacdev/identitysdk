@@ -18,9 +18,10 @@ func TestGetCultivos(t *testing.T) {
 				t.Errorf("unexpected discovery query: %s", r.URL.RawQuery)
 			}
 			fmt.Fprintf(w, `{"data":{"location":"http://%s"}}`, r.Host)
-		case "/v1/cultivos":
-			if r.Method != http.MethodGet || r.URL.Query().Get("sucursal") != "01" || r.Header.Get("Authorization") != "Bearer token" {
-				t.Error("unexpected method, sucursal or authorization")
+		case "/v1/integracion/cultivos":
+			if r.Method != http.MethodGet || r.URL.Query().Get("empresa") != "acme" || r.URL.Query().Get("sucursal") != "01" ||
+				r.Header.Get("X-Access-Token") != "service-token" || r.Header.Get("Authorization") != "" {
+				t.Error("unexpected method, tenant or credentials")
 			}
 			fmt.Fprint(w, `{"data":[{"descripcion":"Palta","variedades":[{"codigo":"acme.H","descripcion":"Hass"}]}]}`)
 		default:
@@ -31,9 +32,10 @@ func TestGetCultivos(t *testing.T) {
 	prev := identitysdk.GetIdentityServer()
 	identitysdk.SetIdentityServer(server.URL)
 	t.Cleanup(func() { identitysdk.SetIdentityServer(prev) })
-	ctx := identitysdk.CtxWithDomain(t.Context(), "acme")
-	ctx = identitysdk.CtxWithToken(ctx, "Bearer token")
-	items, err := NewTareoService(bridgeidentity.NewIdentityProvider()).GetCultivos(ctx, "01")
+	prevToken := identitysdk.GetAccessToken()
+	identitysdk.SetAccessToken("service-token")
+	t.Cleanup(func() { identitysdk.SetAccessToken(prevToken) })
+	items, err := NewTareoService(bridgeidentity.NewIdentityProvider()).GetCultivos(t.Context(), "acme", "01")
 	if err != nil {
 		t.Fatal(err)
 	}

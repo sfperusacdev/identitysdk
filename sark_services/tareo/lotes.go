@@ -1,6 +1,10 @@
 package tareo
 
-import "context"
+import (
+	"context"
+
+	"github.com/sfperusacdev/identitysdk/xreq"
+)
 
 type LoteNivel struct {
 	Codigo      string `json:"codigo"`
@@ -22,6 +26,21 @@ type Lote struct {
 	RefConsumidor *LoteConsumidor `json:"consumidor"`
 }
 
-func (s *TareoService) GetLotes(ctx context.Context, sucursal string) ([]Lote, error) {
-	return list[Lote](ctx, s, sucursal, "/api/v1/lotes")
+func (s *TareoService) GetLotes(ctx context.Context, empresa, sucursal string) ([]Lote, error) {
+	baseURL, err := s.env.GetTareoServiceURL(ctx, empresa)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Data []Lote `json:"data"`
+	}
+	if err := xreq.MakeRequest(ctx, baseURL, "/v1/integracion/lotes",
+		xreq.WithAccessToken(s.env.AccessToken()),
+		xreq.WithQueryParam("empresa", empresa),
+		xreq.WithQueryParam("sucursal", sucursal),
+		xreq.WithUnmarshalResponseInto(&response),
+	); err != nil {
+		return nil, err
+	}
+	return response.Data, nil
 }
