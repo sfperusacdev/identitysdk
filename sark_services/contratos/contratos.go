@@ -31,7 +31,18 @@ type TrabajadorActivoDTO struct {
 // TrabajadoresActivos obtiene la lista de trabajadores activos. Si incluirInactivos
 // es true, incluye también a los trabajadores inactivos.
 func (s *ContratosService) TrabajadoresActivos(ctx context.Context, incluirInactivos bool) ([]TrabajadorActivoDTO, error) {
-	apiURL, err := s.env.GetContratosServiceURL(ctx, s.env.Empresa(ctx))
+	return s.listarTrabajadores(ctx, s.env.Empresa(ctx), "/v1/trabajadores/lista-trabajadores-activos", incluirInactivos,
+		xreq.WithAuthorization(s.env.SessionToken(ctx)))
+}
+
+// TrabajadoresPorEmpresa consulta el catálogo con el token de servicio, sin sesión de usuario.
+func (s *ContratosService) TrabajadoresPorEmpresa(ctx context.Context, empresa string, incluirInactivos bool) ([]TrabajadorActivoDTO, error) {
+	return s.listarTrabajadores(ctx, empresa, "/v1/integracion/trabajadores", incluirInactivos,
+		xreq.WithAccessToken(s.env.AccessToken()), xreq.WithQueryParam("empresa", empresa))
+}
+
+func (s *ContratosService) listarTrabajadores(ctx context.Context, empresa, path string, incluirInactivos bool, opts ...xreq.RequestOption) ([]TrabajadorActivoDTO, error) {
+	apiURL, err := s.env.GetContratosServiceURL(ctx, empresa)
 	if err != nil {
 		return nil, err
 	}
@@ -44,12 +55,11 @@ func (s *ContratosService) TrabajadoresActivos(ctx context.Context, incluirInact
 	var apiResponse struct {
 		Data []TrabajadorActivoDTO `json:"data"`
 	}
-	if err := xreq.MakeRequest(ctx, apiURL,
-		"/v1/trabajadores/lista-trabajadores-activos",
+	opts = append(opts,
 		xreq.WithQueryParam("incluir_inactivos", incluirInactivosParam),
 		xreq.WithUnmarshalResponseInto(&apiResponse),
-		xreq.WithAuthorization(s.env.SessionToken(ctx)),
-	); err != nil {
+	)
+	if err := xreq.MakeRequest(ctx, apiURL, path, opts...); err != nil {
 		return nil, err
 	}
 
