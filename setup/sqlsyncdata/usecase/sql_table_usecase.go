@@ -13,9 +13,21 @@ import (
 
 type TableDescriptors []descriptor.TableDescriptor
 
+// DescriptorResolver resolves a public table name in the authenticated context.
+// Implementations own authorization and must return only trusted table descriptors.
+type DescriptorResolver interface {
+	ResolveTable(context.Context, string) (descriptor.TableDescriptor, error)
+}
+
 type SQLTableUsecase struct {
 	descriptors []descriptor.TableDescriptor
 	repository  *repos.SQLTableRepository
+	resolver    DescriptorResolver
+}
+
+// NewDynamicSQLTableUsecase uses request-scoped descriptors without caching columns.
+func NewDynamicSQLTableUsecase(resolver DescriptorResolver, repository *repos.SQLTableRepository) *SQLTableUsecase {
+	return &SQLTableUsecase{resolver: resolver, repository: repository.WithoutMetadataCache()}
 }
 
 func NewSQLTableUsecase(descriptors TableDescriptors, repository *repos.SQLTableRepository) (*SQLTableUsecase, error) {
@@ -62,7 +74,17 @@ type TableInfoV2Response struct {
 	WriteOnly     bool                      `json:"write_only"`
 }
 
-func (s *SQLTableUsecase) getDescriptor(tableName string) (*descriptor.TableDescriptor, error) {
+func (s *SQLTableUsecase) getDescriptor(ctx context.Context, tableName string) (*descriptor.TableDescriptor, error) {
+	if s.resolver != nil {
+		desc, err := s.resolver.ResolveTable(ctx, tableName)
+		if err != nil {
+			return nil, err
+		}
+		if desc.PublicName() != tableName {
+			return nil, errs.BadRequestf("nombre público incorrecto para %s", tableName)
+		}
+		return &desc, nil
+	}
 	for _, d := range s.descriptors {
 		if d.PublicName() == tableName {
 			return &d, nil
@@ -78,7 +100,7 @@ func (s *SQLTableUsecase) GetTablesStatement(ctx context.Context, tables []strin
 	}
 	var tablescript = make([]TableInfoResponse, 0, len(tables))
 	for _, table := range tables {
-		desc, err := s.getDescriptor(table)
+		desc, err := s.getDescriptor(ctx, table)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +142,7 @@ func (s *SQLTableUsecase) GetTablesInfoV2(ctx context.Context, tables []string) 
 
 	result := make([]TableInfoV2Response, 0, len(tables))
 	for _, table := range tables {
-		desc, err := s.getDescriptor(table)
+		desc, err := s.getDescriptor(ctx, table)
 		if err != nil {
 			return nil, err
 		}

@@ -61,7 +61,7 @@ func (s *SQLTableUsecase) SyncTable(ctx context.Context, domain string, req Tabl
 		return nil, errs.BadRequestf("sync_at no puede ser negativo")
 	}
 
-	desc, err := s.getDescriptor(req.TableName)
+	desc, err := s.getDescriptor(ctx, req.TableName)
 	if err != nil {
 		return nil, err
 	}

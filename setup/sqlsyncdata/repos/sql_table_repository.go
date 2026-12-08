@@ -11,6 +11,11 @@ type SQLTableRepository struct {
 	cache   *staticstore.StaticStore[string, []descriptor.TableColumn]
 }
 
+// WithoutMetadataCache returns a repository for tables whose schema can change at runtime.
+func (r *SQLTableRepository) WithoutMetadataCache() *SQLTableRepository {
+	return &SQLTableRepository{manager: r.manager}
+}
+
 func NewSQLTableRepository(manager connection.StorageManager) *SQLTableRepository {
 	return &SQLTableRepository{
 		manager: manager,

@@ -9,8 +9,10 @@ import (
 )
 
 func (r *SQLTableRepository) GetTableColumns(ctx context.Context, tableName string) ([]descriptor.TableColumn, error) {
-	if columns, ok := r.cache.Get(tableName); ok {
-		return columns, nil
+	if r.cache != nil {
+		if columns, ok := r.cache.Get(tableName); ok {
+			return columns, nil
+		}
 	}
 
 	const query = `
@@ -33,8 +35,7 @@ func (r *SQLTableRepository) GetTableColumns(ctx context.Context, tableName stri
           (SELECT c.oid, c.relname
             FROM pg_catalog.pg_class c
                     LEFT JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            WHERE c.relname = @table
-              AND pg_catalog.pg_table_is_visible(c.oid)) b
+            WHERE c.oid = to_regclass(@table)) b
           ON a.attrelid = b.oid
       WHERE a.attnum > 0
         AND NOT a.attisdropped;
@@ -49,6 +50,8 @@ func (r *SQLTableRepository) GetTableColumns(ctx context.Context, tableName stri
 	if rs.Error != nil {
 		return nil, errs.Pgf(rs.Error)
 	}
-	r.cache.Set(tableName, columns)
+	if r.cache != nil {
+		r.cache.Set(tableName, columns)
+	}
 	return columns, nil
 }
