@@ -113,6 +113,57 @@ func TestSQLTableUsecase_AliasTranslatesClientNameToPhysicalTable(t *testing.T) 
 	require.Equal(t, int64(2), count)
 }
 
+func TestSQLTableUsecase_ReadOnlyColumnsOnlyAffectV2Metadata(t *testing.T) {
+	ctx := context.Background()
+	storage := testdb.NewPostgresStorage(t, nil)
+	require.NoError(t, storage.Conn(ctx).Exec(`CREATE TABLE column_rules (
+		id text NOT NULL, line integer NOT NULL, name text,
+		hidden text, sync_at bigint NOT NULL, deleted_at bigint,
+		PRIMARY KEY (id, line))`).Error)
+
+	tables := usecase.TableDescriptors{{
+		Table: "column_rules", Columns: []string{"name"},
+		SkipPKPrefixCheckFilter: []string{"line"},
+	}}
+	plain := newTableUsecase(t, storage, tables)
+	legacyBefore, err := plain.GetTablesStatement(ctx, []string{"column_rules"})
+	require.NoError(t, err)
+	tables[0].ReadOnlyColumns = []string{
+		"NAME", "name", "ID", "line", "hidden", "missing", "sync_at", "deleted_at",
+	}
+	configured := newTableUsecase(t, storage, tables)
+	legacyAfter, err := configured.GetTablesStatement(ctx, []string{"column_rules"})
+	require.NoError(t, err)
+	require.Equal(t, legacyBefore, legacyAfter)
+
+	info, err := configured.GetTablesInfoV2(ctx, []string{"column_rules"})
+	require.NoError(t, err)
+	require.Equal(t, []usecase.TableColumnInfoResponse{
+		{Name: "id", Type: "text", NotNull: true},
+		{Name: "line", Type: "integer", NotNull: true},
+		{Name: "name", Type: "text", ReadOnly: true},
+		{Name: "sync_at", Type: "bigint", NotNull: true, ReadOnly: true},
+		{Name: "deleted_at", Type: "bigint", ReadOnly: true},
+	}, info[0].Columns)
+
+	// Old clients can still supply these columns; an omitted field is preserved.
+	_, err = configured.SyncTable(ctx, "acme", usecase.TableSyncRequest{
+		TableName: "column_rules",
+		Payload:   []map[string]any{{"id": "acme.row", "line": 1, "name": "server"}},
+	})
+	require.NoError(t, err)
+	_, err = configured.SyncTable(ctx, "acme", usecase.TableSyncRequest{
+		TableName: "column_rules",
+		Payload:   []map[string]any{{"id": "acme.row", "line": 1}},
+	})
+	require.NoError(t, err)
+	var name string
+	require.NoError(t, storage.Conn(ctx).Raw(
+		"SELECT name FROM column_rules WHERE id = ? AND line = 1", "acme.row",
+	).Scan(&name).Error)
+	require.Equal(t, "server", name)
+}
+
 func TestNewSQLTableUsecase_RejectsPublicNameCollisions(t *testing.T) {
 	_, err := usecase.NewSQLTableUsecase(usecase.TableDescriptors{
 		{Table: "physical_one", Alias: "shared_name"},

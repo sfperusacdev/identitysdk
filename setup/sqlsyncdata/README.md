@@ -154,6 +154,34 @@ Campos de respuesta:
 
 ## Modos De Tabla
 
+### Columnas de solo lectura para el cliente Dart
+
+El descriptor admite `ReadOnlyColumns`:
+
+```go
+Columns:         []string{"nombre", "estado"},
+ReadOnlyColumns: []string{"estado"},
+```
+
+La metadata v2 agrega `read_only` a cada columna. Dart descarga esas columnas,
+pero las omite de las filas que sube. La metadata v1 conserva su formato.
+`Columns` sigue definiendo la selección publicada: `ReadOnlyColumns` no añade
+columnas a ella.
+
+La comparación de nombres no distingue mayúsculas; duplicados, nombres
+inexistentes o no publicados se ignoran. Las PK nunca se marcan por esta lista
+y siempre se envían, sin errores nuevos. Una lista vacía conserva el
+comportamiento anterior.
+
+Esta propiedad guía al cliente, no restringe el guardado del servidor: clientes
+antiguos pueden seguir enviando esos campos. En filas existentes, omitirlos
+conserva su valor. Completar columnas omitidas en inserciones es responsabilidad
+del desarrollador que utiliza el paquete, mediante su configuración PostgreSQL.
+
+Se pueden marcar columnas internas: omitir `sync_at` de una fila no modifica
+el checkpoint ni la fecha asignada por el servidor; marcar `deleted_at` evita
+que Dart envíe borrados lógicos mediante ese campo.
+
 ### Read + Write
 
 Es el modo normal.

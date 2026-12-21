@@ -57,9 +57,10 @@ type TableInfoResponse struct {
 }
 
 type TableColumnInfoResponse struct {
-	Name    string `json:"name"`
-	Type    string `json:"type"`
-	NotNull bool   `json:"not_null"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	NotNull  bool   `json:"not_null"`
+	ReadOnly bool   `json:"read_only"`
 }
 
 type TableInfoV2Response struct {
@@ -191,10 +192,20 @@ func (s *SQLTableUsecase) GetTablesInfoV2(ctx context.Context, tables []string) 
 				continue
 			}
 
+			columnReadOnly := false
+			if !isPrimaryKey {
+				for _, readOnlyColumn := range desc.ReadOnlyColumns {
+					if strings.EqualFold(readOnlyColumn, name) {
+						columnReadOnly = true
+						break
+					}
+				}
+			}
 			columnInfo = append(columnInfo, TableColumnInfoResponse{
-				Name:    name,
-				Type:    descriptor.NormalizeColumnType(column.ColumnType),
-				NotNull: strings.TrimSpace(strings.ToLower(column.ColumnNotNull)) != "null",
+				Name:     name,
+				Type:     descriptor.NormalizeColumnType(column.ColumnType),
+				NotNull:  strings.TrimSpace(strings.ToLower(column.ColumnNotNull)) != "null",
+				ReadOnly: columnReadOnly,
 			})
 			if name == "deleted_at" || name == "sync_at" {
 				indexes = append(indexes, name)

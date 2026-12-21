@@ -19,6 +19,9 @@ type TableDescriptor struct {
 	// Columns allowed for reading / synchronization
 	Columns []string
 
+	// Columns omitted from client uploads. Primary keys are always writable.
+	ReadOnlyColumns []string
+
 	// Primary key prefixes that are exempt from the prefix validation rule %s
 	SkipPKPrefixCheckFilter []string
 
